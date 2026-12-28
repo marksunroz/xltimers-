@@ -86,8 +86,9 @@
     .canvas-item {
       position: absolute;
       width: max-content;
+      touch-action: none;
       transform: translate3d(0, 0, 0);
-      cursor: pointer;
+      cursor: grab;
       transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease, transform 0.14s ease;
     }
 
@@ -1227,7 +1228,7 @@
       };
 
       let activeFilter = null; // null | 'green' | 'warn' | 'red'
-      let selectedItemId = null;
+      let selectedItemId = null; // Used on touch devices (iPhone/iPad) to unlock item dragging
       let contextCanvasPos = { x: 0, y: 0 };
       let editingId = null;
       let editingSpawnPos = null;
@@ -1877,12 +1878,29 @@
         document.getElementById('count-red').textContent = cRed;
       }
 
-      /* -------------------- Canvas & Item Gestures -------------------- */
-      let lastTapTime = 0;
-      let lastTapX = 0;
-      let lastTapY = 0;
-      let lastTapTargetId = null;
+      /* -------------------- Canvas & Item Gestures (Mac vs iPhone/iPad) -------------------- */
+      const activePointers = new Map();
+      const activeItemDragCleanups = new Set();
       let multiTouchUsed = false;
+      let lastTap = {
+        time: 0,
+        x: 0,
+        y: 0,
+        targetType: null, // 'item' | 'empty'
+        itemId: null
+      };
+
+      function resetLastTap() {
+        lastTap.time = 0;
+        lastTap.targetType = null;
+        lastTap.itemId = null;
+      }
+
+      function cancelAllItemDrags() {
+        activeItemDragCleanups.forEach(fn => fn());
+        activeItemDragCleanups.clear();
+        isDraggingItem = false;
+      }
 
       function hideContextMenu() {
         contextMenu.classList.remove('open');
@@ -1897,47 +1915,98 @@
         contextMenu.classList.add('open');
       }
 
+      // Global capture tracking of all touch/mouse pointers so multi-touch is always accurate
+      viewport.addEventListener('pointerdown', (e) => {
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        if (activePointers.size >= 2) {
+          multiTouchUsed = true;
+          cancelAllItemDrags();
+        } else {
+          multiTouchUsed = false;
+        }
+      }, true);
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (activePointers.has(e.pointerId)) {
+          activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType });
+        }
+      }, true);
+
+      function removeGlobalPointer(e) {
+        activePointers.delete(e.pointerId);
+      }
+      viewport.addEventListener('pointerup', removeGlobalPointer, true);
+      viewport.addEventListener('pointercancel', removeGlobalPointer, true);
+
       function attachItemEvents(el, item) {
         let dragging = false;
-        let tapDown = false;
+        let dragPointerId = null;
+        let tapCandidate = null;
         let startClientX = 0;
         let startClientY = 0;
         let origX = 0;
         let origY = 0;
         let moved = false;
 
-        el.addEventListener('pointerdown', (e) => {
-          if (e.button !== 0 && e.pointerType === 'mouse') return;
-          hideContextMenu();
+        const abortDrag = () => {
+          if (dragPointerId !== null) {
+            try { el.releasePointerCapture(dragPointerId); } catch (_) {}
+          }
+          dragging = false;
+          dragPointerId = null;
+          tapCandidate = null;
+          moved = false;
+          el.classList.remove('dragging');
+          activeItemDragCleanups.delete(abortDrag);
+        };
 
+        el.addEventListener('pointerdown', (e) => {
+          const isMouse = e.pointerType === 'mouse';
+          if (isMouse && e.button !== 0) return;
+          if (activePointers.size > 1) return;
+
+          hideContextMenu();
           startClientX = e.clientX;
           startClientY = e.clientY;
           moved = false;
 
-          // Item is unlocked (selected) -> capture pointer to drag it
-          if (selectedItemId === item.id) {
+          // On Mac (mouse/trackpad): drag directly without tap-to-unlock
+          // On iPhone/iPad (touch/pen): drag only if already unlocked (selectedItemId === item.id)
+          if (isMouse || selectedItemId === item.id) {
             e.stopPropagation();
             dragging = true;
-            tapDown = false;
+            dragPointerId = e.pointerId;
+            tapCandidate = null;
             origX = item.x;
             origY = item.y;
-            el.setPointerCapture(e.pointerId);
+            activeItemDragCleanups.add(abortDrag);
+            try { el.setPointerCapture(e.pointerId); } catch (_) {}
           } else {
-            // Item is locked -> let viewport pan/pinch freely if user drags, only watch for clean tap
+            // Locked item on iPhone/iPad: do NOT stopPropagation so 1-finger pan still works!
             dragging = false;
-            tapDown = true;
+            dragPointerId = null;
+            tapCandidate = {
+              pointerId: e.pointerId,
+              startX: e.clientX,
+              startY: e.clientY
+            };
           }
         });
 
         el.addEventListener('pointermove', (e) => {
-          if (tapDown) {
-            if (Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6) {
-              tapDown = false;
+          if (multiTouchUsed || activePointers.size > 1) {
+            abortDrag();
+            return;
+          }
+
+          if (tapCandidate && e.pointerId === tapCandidate.pointerId) {
+            if (Math.hypot(e.clientX - tapCandidate.startX, e.clientY - tapCandidate.startY) > 8) {
+              tapCandidate = null;
             }
             return;
           }
 
-          if (!dragging) return;
+          if (!dragging || e.pointerId !== dragPointerId) return;
           const dx = e.clientX - startClientX;
           const dy = e.clientY - startClientY;
           if (!moved && Math.hypot(dx, dy) > 4) {
@@ -1954,13 +2023,14 @@
         });
 
         el.addEventListener('pointerup', (e) => {
-          if (dragging) {
-            dragging = false;
-            isDraggingItem = false;
-            el.classList.remove('dragging');
-            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          const isMouse = e.pointerType === 'mouse';
 
-            if (moved) {
+          if (dragging && e.pointerId === dragPointerId) {
+            const didMove = moved;
+            abortDrag();
+            isDraggingItem = false;
+
+            if (didMove) {
               saveLocal(true);
               if (pendingRemoteRender) {
                 pendingRemoteRender = false;
@@ -1974,38 +2044,43 @@
               renderAll();
             }
 
+            if (multiTouchUsed) return;
+
             const now = Date.now();
-            if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
-              lastTapTime = 0;
-              lastTapTargetId = null;
-              selectItem(null);
+            const isDouble = lastTap.targetType === 'item'
+              && lastTap.itemId === item.id
+              && (now - lastTap.time) < 360
+              && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28;
+
+            if (isDouble) {
+              resetLastTap();
+              if (!isMouse) selectItem(null);
               openEditItem(item);
             } else {
-              lastTapTime = now;
-              lastTapX = e.clientX;
-              lastTapY = e.clientY;
-              lastTapTargetId = item.id;
+              lastTap = { time: now, x: e.clientX, y: e.clientY, targetType: 'item', itemId: item.id };
             }
             return;
           }
 
-          if (tapDown) {
-            tapDown = false;
+          if (tapCandidate && e.pointerId === tapCandidate.pointerId) {
+            const tc = tapCandidate;
+            tapCandidate = null;
             if (multiTouchUsed) return;
-            const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
-            if (dist <= 6) {
-              e.stopPropagation();
+
+            const dist = Math.hypot(e.clientX - tc.startX, e.clientY - tc.startY);
+            if (dist <= 8) {
               const now = Date.now();
-              if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
-                lastTapTime = 0;
-                lastTapTargetId = null;
+              const isDouble = lastTap.targetType === 'item'
+                && lastTap.itemId === item.id
+                && (now - lastTap.time) < 360
+                && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28;
+
+              if (isDouble) {
+                resetLastTap();
                 selectItem(null);
                 openEditItem(item);
               } else {
-                lastTapTime = now;
-                lastTapX = e.clientX;
-                lastTapY = e.clientY;
-                lastTapTargetId = item.id;
+                lastTap = { time: now, x: e.clientX, y: e.clientY, targetType: 'item', itemId: item.id };
                 selectItem(item.id);
               }
             }
@@ -2013,15 +2088,12 @@
         });
 
         el.addEventListener('pointercancel', () => {
-          dragging = false;
-          tapDown = false;
+          abortDrag();
           isDraggingItem = false;
-          el.classList.remove('dragging');
         });
       }
 
       // Viewport Pan, Pinch-Zoom & Empty Canvas Double-Tap
-      const activePointers = new Map();
       let isPanning = false;
       let panStartX = 0;
       let panStartY = 0;
@@ -2032,10 +2104,8 @@
 
       viewport.addEventListener('pointerdown', (e) => {
         hideContextMenu();
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (activePointers.size === 1) {
-          multiTouchUsed = false;
           isPanning = true;
           panMoved = false;
           panStartX = e.clientX;
@@ -2044,7 +2114,6 @@
           panOrigViewY = view.y;
           viewport.classList.add('grabbing');
         } else if (activePointers.size >= 2) {
-          multiTouchUsed = true;
           isPanning = false;
           const pts = Array.from(activePointers.values());
           lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -2052,10 +2121,7 @@
       });
 
       viewport.addEventListener('pointermove', (e) => {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
-
-        if (activePointers.size === 2) {
+        if (activePointers.size >= 2) {
           const pts = Array.from(activePointers.values());
           const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
           const midX = (pts[0].x + pts[1].x) / 2;
@@ -2072,7 +2138,7 @@
         if (isPanning && activePointers.size === 1) {
           const dx = e.clientX - panStartX;
           const dy = e.clientY - panStartY;
-          if (Math.hypot(dx, dy) > 5) panMoved = true;
+          if (Math.hypot(dx, dy) > 6) panMoved = true;
           view.x = panOrigViewX + dx;
           view.y = panOrigViewY + dy;
           applyTransform();
@@ -2080,8 +2146,6 @@
       });
 
       function endViewportPointer(e) {
-        if (!activePointers.has(e.pointerId)) return;
-        activePointers.delete(e.pointerId);
         viewport.classList.remove('grabbing');
 
         if (activePointers.size < 2) {
@@ -2095,25 +2159,39 @@
           isPanning = false;
           multiTouchUsed = false;
 
-          if (wasPanning) {
-            if (didPanMove) {
-              saveView();
-            } else if (!wasMulti) {
-              // Single tap on empty canvas -> lock/deselect active block
-              if (selectedItemId) {
-                selectItem(null);
-              }
-              const now = Date.now();
-              if (lastTapTargetId === null && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
-                lastTapTime = 0;
-                showContextMenu(e.clientX, e.clientY);
-              } else {
-                lastTapTime = now;
-                lastTapX = e.clientX;
-                lastTapY = e.clientY;
-                lastTapTargetId = null;
-              }
-            }
+          if (!wasPanning) return;
+
+          if (didPanMove) {
+            saveView();
+            return;
+          }
+
+          if (wasMulti) return;
+
+          // If tap landed on a canvas item, the item's own handler already processed it
+          if (e.target && e.target.closest('.canvas-item')) {
+            return;
+          }
+
+          // Tap on genuine empty canvas:
+          // 1) If an item was unlocked on iPhone/iPad, lock it first
+          if (selectedItemId !== null) {
+            selectItem(null);
+            resetLastTap();
+            return;
+          }
+
+          // 2) Otherwise check for double-tap / double-click to create new item
+          const now = Date.now();
+          const isDoubleEmpty = lastTap.targetType === 'empty'
+            && (now - lastTap.time) < 360
+            && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 28;
+
+          if (isDoubleEmpty) {
+            resetLastTap();
+            showContextMenu(e.clientX, e.clientY);
+          } else {
+            lastTap = { time: now, x: e.clientX, y: e.clientY, targetType: 'empty', itemId: null };
           }
         }
       }
@@ -2121,7 +2199,7 @@
       viewport.addEventListener('pointerup', endViewportPointer);
       viewport.addEventListener('pointercancel', endViewportPointer);
 
-      // Mac Trackpad Pan & Pinch-to-Zoom / Wheel
+      // Mac Trackpad Two-Finger Pan & Pinch-to-Zoom / Wheel
       viewport.addEventListener('wheel', (e) => {
         e.preventDefault();
         hideContextMenu();
