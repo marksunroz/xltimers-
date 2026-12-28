@@ -1,0 +1,2473 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="XLtimers" />
+  <meta name="theme-color" content="#0d0f12" />
+  <title>XLtimers</title>
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" href="apple-touch-icon.png" />
+  <link id="manifest-link" rel="manifest" href="" />
+  <style>
+    :root {
+      --bg: #0d0f12;
+      --surface: #161920;
+      --surface-2: #1e222b;
+      --surface-3: #272c37;
+      --border: rgba(255, 255, 255, 0.08);
+      --border-strong: rgba(255, 255, 255, 0.16);
+      --text: #f3f4f6;
+      --text-muted: #9ca3af;
+      --text-dim: #6b7280;
+      --green: #22c55e;
+      --green-glow: rgba(34, 197, 94, 0.45);
+      --yellow: #eab308;
+      --yellow-glow: rgba(234, 179, 8, 0.45);
+      --orange: #f97316;
+      --orange-glow: rgba(249, 115, 22, 0.5);
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.55);
+      --accent: #3b82f6;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-left: env(safe-area-inset-left, 0px);
+      --safe-right: env(safe-area-inset-right, 0px);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+    }
+
+    /* Infinite Canvas Viewport */
+    #viewport {
+      position: fixed;
+      inset: 0;
+      overflow: hidden;
+      touch-action: none;
+      cursor: grab;
+      background-color: var(--bg);
+      background-image: radial-gradient(rgba(255, 255, 255, 0.085) 1px, transparent 1px);
+      background-size: 28px 28px;
+    }
+
+    #viewport.grabbing {
+      cursor: grabbing;
+    }
+
+    #world {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 0;
+      height: 0;
+      transform-origin: 0 0;
+      will-change: transform;
+    }
+
+    /* Canvas Elements */
+    .canvas-item {
+      position: absolute;
+      transform: translate3d(0, 0, 0);
+      cursor: grab;
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease;
+    }
+
+    .canvas-item.dragging {
+      cursor: grabbing;
+      z-index: 500 !important;
+      transition: none;
+    }
+
+    .canvas-item.dimmed {
+      opacity: 0.22;
+    }
+
+    /* Timer Card */
+    .timer-card {
+      width: 236px;
+      background: rgba(22, 25, 32, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px 14px 11px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+    }
+
+    .timer-card:hover {
+      border-color: var(--border-strong);
+    }
+
+    .timer-card.dragging {
+      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .timer-card.status-overdue {
+      border-color: rgba(239, 68, 68, 0.36);
+    }
+
+    .timer-card.status-orange {
+      border-color: rgba(249, 115, 22, 0.32);
+    }
+
+    .timer-title {
+      font-size: 14px;
+      font-weight: 500;
+      line-height: 1.32;
+      color: var(--text);
+      margin-bottom: 10px;
+      word-break: break-word;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      border-radius: 999px;
+      overflow: visible;
+    }
+
+    .progress-fill {
+      height: 100%;
+      border-radius: 999px;
+      min-width: 6px;
+      transition: width 0.3s ease, background-color 0.3s ease;
+    }
+
+    .progress-beacon {
+      position: absolute;
+      top: 50%;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      transform: translate(-50%, -50%);
+      border: 2px solid #12141a;
+      transition: left 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .timer-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 7px;
+      font-size: 11.5px;
+      line-height: 1.2;
+      color: var(--text-muted);
+      letter-spacing: 0.01em;
+    }
+
+    .timer-remaining {
+      font-weight: 500;
+    }
+
+    .timer-date-hint {
+      color: var(--text-dim);
+      font-size: 11px;
+    }
+
+    /* Status Colors */
+    .c-green .progress-fill,
+    .c-green .progress-beacon {
+      background-color: var(--green);
+    }
+    .c-green .progress-beacon {
+      box-shadow: 0 0 10px var(--green-glow);
+    }
+    .c-green .timer-remaining {
+      color: #86efac;
+    }
+
+    .c-yellow .progress-fill,
+    .c-yellow .progress-beacon {
+      background-color: var(--yellow);
+    }
+    .c-yellow .progress-beacon {
+      box-shadow: 0 0 11px var(--yellow-glow);
+    }
+    .c-yellow .timer-remaining {
+      color: #fde047;
+    }
+
+    .c-orange .progress-fill,
+    .c-orange .progress-beacon {
+      background-color: var(--orange);
+    }
+    .c-orange .progress-beacon {
+      box-shadow: 0 0 12px var(--orange-glow);
+    }
+    .c-orange .timer-remaining {
+      color: #fdba74;
+    }
+
+    .c-red .progress-fill,
+    .c-red .progress-beacon {
+      background-color: var(--red);
+    }
+    .c-red .progress-beacon {
+      box-shadow: 0 0 12px var(--red-glow);
+    }
+    .c-red .timer-remaining {
+      color: #fca5a5;
+    }
+
+    /* Text Label Element on Canvas */
+    .text-node {
+      padding: 6px 10px;
+      border-radius: 10px;
+      border: 1px solid transparent;
+      max-width: 340px;
+      word-break: break-word;
+      white-space: pre-wrap;
+    }
+
+    .text-node:hover {
+      border-color: rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.025);
+    }
+
+    .text-node.size-header {
+      font-size: 21px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      line-height: 1.25;
+    }
+
+    .text-node.size-note {
+      font-size: 14px;
+      font-weight: 400;
+      line-height: 1.4;
+      background: rgba(22, 25, 32, 0.55);
+      border-color: rgba(255, 255, 255, 0.06);
+    }
+
+    .tint-neutral { color: rgba(243, 244, 246, 0.72); }
+    .tint-blue { color: #93c5fd; }
+    .tint-green { color: #86efac; }
+    .tint-amber { color: #fcd34d; }
+    .tint-purple { color: #d8b4fe; }
+
+    /* Top HUD */
+    #hud-top {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: calc(12px + var(--safe-left));
+      right: calc(12px + var(--safe-right));
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 900;
+      gap: 8px;
+    }
+
+    .hud-pill {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(22, 25, 32, 0.84);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 6px 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+    }
+
+    .app-brand {
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: -0.01em;
+      color: var(--text);
+      padding-right: 4px;
+    }
+
+    .app-brand span {
+      color: var(--green);
+    }
+
+    .status-filters {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid transparent;
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-muted);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .status-chip:hover {
+      background: rgba(255, 255, 255, 0.09);
+      color: var(--text);
+    }
+
+    .status-chip.active {
+      border-color: rgba(255, 255, 255, 0.28);
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--text);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .dot-green { background: var(--green); }
+    .dot-yellow { background: var(--yellow); }
+    .dot-red { background: var(--red); }
+
+    .icon-btn {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border-radius: 50%;
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 16px;
+      cursor: pointer;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .icon-btn.primary-add {
+      background: var(--green);
+      color: #07130b;
+      font-weight: 700;
+      font-size: 18px;
+    }
+
+    .icon-btn.primary-add:hover {
+      background: #4ade80;
+    }
+
+    .sync-indicator {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: background 0.2s ease;
+    }
+    .sync-indicator.synced { background: var(--green); }
+    .sync-indicator.syncing { background: var(--yellow); animation: pulse 1s infinite; }
+    .sync-indicator.error { background: var(--red); }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.35; }
+    }
+
+    /* Bottom Zoom Controls */
+    #hud-bottom {
+      position: fixed;
+      bottom: calc(14px + var(--safe-bottom));
+      right: calc(14px + var(--safe-right));
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      z-index: 900;
+    }
+
+    .zoom-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      min-width: 40px;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    /* Double-tap Context Menu */
+    #context-menu {
+      position: fixed;
+      z-index: 1100;
+      background: rgba(26, 30, 39, 0.96);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 6px;
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6);
+      display: none;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 168px;
+      transform: translate(-50%, -50%);
+      animation: popIn 0.14s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    #context-menu.open {
+      display: flex;
+    }
+
+    @keyframes popIn {
+      from { opacity: 0; transform: translate(-50%, -50%) scale(0.92); }
+      to { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    }
+
+    .ctx-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 10px;
+      background: transparent;
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 500;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .ctx-btn:hover {
+      background: rgba(255, 255, 255, 0.08);
+    }
+
+    .ctx-icon {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    /* Modals / Bottom Sheets */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.62);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      z-index: 1200;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      padding-bottom: calc(16px + var(--safe-bottom));
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 430px;
+      max-height: calc(100dvh - 32px - var(--safe-top) - var(--safe-bottom));
+      overflow-y: auto;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 20px;
+      padding: 18px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    @media (max-width: 520px) {
+      .modal-backdrop {
+        align-items: flex-end;
+        padding: 0;
+      }
+      .modal-card {
+        max-width: 100%;
+        border-radius: 22px 22px 0 0;
+        border-bottom: none;
+        padding: 18px 18px calc(20px + var(--safe-bottom));
+        max-height: 90dvh;
+      }
+    }
+
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 14px;
+    }
+
+    .modal-title {
+      font-size: 17px;
+      font-weight: 700;
+    }
+
+    .close-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      border: none;
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 16px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    /* Reset / Renew Banner inside Edit Modal */
+    .renew-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 12px;
+      margin-bottom: 16px;
+    }
+
+    .renew-stats {
+      display: flex;
+      justify-content: space-between;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+
+    .btn-renew-main {
+      width: 100%;
+      padding: 11px 14px;
+      border: none;
+      border-radius: 11px;
+      background: var(--green);
+      color: #06140b;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .btn-renew-main:hover {
+      background: #4ade80;
+    }
+
+    .confirm-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: rgba(34, 197, 94, 0.1);
+      border: 1px solid rgba(34, 197, 94, 0.35);
+      border-radius: 11px;
+      padding: 8px 10px;
+    }
+
+    .confirm-label {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #86efac;
+      padding-left: 4px;
+    }
+
+    .confirm-actions {
+      display: flex;
+      gap: 6px;
+    }
+
+    .btn-yes {
+      padding: 7px 16px;
+      border: none;
+      border-radius: 8px;
+      background: var(--green);
+      color: #06140b;
+      font-size: 13.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-no {
+      padding: 7px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      background: var(--surface-3);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .alt-reset-toggle {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      text-decoration: underline;
+      cursor: pointer;
+      background: none;
+      border: none;
+      padding: 0;
+    }
+
+    .alt-reset-panel {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+
+    /* Form Controls */
+    .field {
+      margin-bottom: 13px;
+    }
+
+    .field-label {
+      display: block;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    input[type="text"],
+    input[type="number"],
+    input[type="date"],
+    input[type="url"],
+    select,
+    textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 10px 12px;
+      color: var(--text);
+      font-size: 16px; /* Prevents iOS Safari zoom on focus */
+      font-family: inherit;
+      outline: none;
+      color-scheme: dark;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: rgba(255, 255, 255, 0.3);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      background: var(--surface-2);
+      border-radius: 11px;
+      padding: 3px;
+      border: 1px solid var(--border);
+      gap: 3px;
+    }
+
+    .segmented.cols-4 {
+      grid-template-columns: repeat(4, 1fr);
+    }
+
+    .seg-btn {
+      padding: 8px 6px;
+      border: none;
+      border-radius: 8px;
+      background: transparent;
+      color: var(--text-muted);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .seg-btn.active {
+      background: var(--surface-3);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+    }
+
+    .presets-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+
+    .preset-chip {
+      padding: 6px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-muted);
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .preset-chip:hover, .preset-chip.active {
+      background: var(--surface-3);
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+
+    .row-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .preview-hint {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.03);
+      padding: 8px 11px;
+      border-radius: 9px;
+      margin-bottom: 13px;
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      margin-top: 16px;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+    }
+
+    .btn-primary {
+      flex: 1;
+      padding: 11px 16px;
+      border: none;
+      border-radius: 11px;
+      background: var(--text);
+      color: #0d0f12;
+      font-size: 14.5px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .btn-secondary {
+      padding: 10px 14px;
+      border: 1px solid var(--border-strong);
+      border-radius: 11px;
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .btn-danger {
+      padding: 10px 13px;
+      border: 1px solid rgba(239, 68, 68, 0.3);
+      border-radius: 11px;
+      background: rgba(239, 68, 68, 0.1);
+      color: #fca5a5;
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tint-picker {
+      display: flex;
+      gap: 8px;
+    }
+
+    .tint-swatch {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+    }
+
+    .tint-swatch.active {
+      border-color: #ffffff;
+      transform: scale(1.08);
+    }
+
+    /* Toast */
+    #toast {
+      position: fixed;
+      bottom: calc(20px + var(--safe-bottom));
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      background: rgba(30, 34, 43, 0.96);
+      border: 1px solid var(--border-strong);
+      color: var(--text);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 2000;
+      white-space: nowrap;
+    }
+
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    .settings-section {
+      padding: 12px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      margin-bottom: 12px;
+    }
+
+    .settings-section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 8px;
+    }
+
+    .small-muted {
+      font-size: 12px;
+      color: var(--text-muted);
+      line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Infinite Canvas -->
+  <div id="viewport">
+    <div id="world"></div>
+  </div>
+
+  <!-- Top HUD -->
+  <div id="hud-top">
+    <div class="hud-pill">
+      <div class="app-brand">XL<span>timers</span></div>
+      <div class="status-filters" id="status-filters">
+        <button class="status-chip" data-filter="green" title="Показать зелёные">
+          <span class="dot dot-green"></span><span id="count-green">0</span>
+        </button>
+        <button class="status-chip" data-filter="warn" title="Скоро срок">
+          <span class="dot dot-yellow"></span><span id="count-warn">0</span>
+        </button>
+        <button class="status-chip" data-filter="red" title="Просрочено">
+          <span class="dot dot-red"></span><span id="count-red">0</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="hud-pill" style="padding: 4px 8px; gap: 4px;">
+      <button class="icon-btn" id="btn-sync" title="Синхронизация Firebase">
+        <span class="sync-indicator" id="sync-dot"></span>
+      </button>
+      <button class="icon-btn" id="btn-fit" title="Показать все элементы">⌖</button>
+      <button class="icon-btn" id="btn-settings" title="Настройки и JSON">⚙</button>
+      <button class="icon-btn primary-add" id="btn-quick-add" title="Добавить элемент">+</button>
+    </div>
+  </div>
+
+  <!-- Bottom Zoom Pill -->
+  <div id="hud-bottom" class="hud-pill" style="padding: 3px 6px; gap: 2px;">
+    <button class="icon-btn" id="btn-zoom-out" style="width:28px;height:28px;">−</button>
+    <div class="zoom-label" id="zoom-label" title="Сбросить масштаб 100%">100%</div>
+    <button class="icon-btn" id="btn-zoom-in" style="width:28px;height:28px;">+</button>
+  </div>
+
+  <!-- Double-Tap Empty Canvas Menu -->
+  <div id="context-menu">
+    <button class="ctx-btn" id="ctx-new-timer">
+      <span class="ctx-icon" style="background: rgba(34,197,94,0.18); color: #4ade80;">⏱</span>
+      <span>Новый таймер</span>
+    </button>
+    <button class="ctx-btn" id="ctx-new-text">
+      <span class="ctx-icon" style="background: rgba(147,197,253,0.18); color: #93c5fd;">T</span>
+      <span>Новый текст</span>
+    </button>
+  </div>
+
+  <!-- Timer Modal -->
+  <div class="modal-backdrop" id="timer-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="timer-modal-title">Новый таймер</div>
+        <button class="close-btn" data-close="timer-modal">✕</button>
+      </div>
+
+      <!-- Renew / Reset Section (Visible when editing existing timer) -->
+      <div class="renew-box hidden" id="renew-section">
+        <div class="renew-stats">
+          <span id="renew-stat-start">Старт: —</span>
+          <span id="renew-stat-end">Срок: —</span>
+        </div>
+
+        <div id="renew-step-1">
+          <button type="button" class="btn-renew-main" id="btn-renew-init">Обновить цикл</button>
+        </div>
+
+        <div id="renew-step-2" class="confirm-row hidden">
+          <span class="confirm-label">Подтвердить?</span>
+          <div class="confirm-actions">
+            <button type="button" class="btn-yes" id="btn-renew-yes">Да</button>
+            <button type="button" class="btn-no" id="btn-renew-no">Нет</button>
+          </div>
+        </div>
+
+        <div>
+          <button type="button" class="alt-reset-toggle" id="btn-alt-reset-toggle">Указать другую дату обновления</button>
+          <div class="alt-reset-panel hidden" id="alt-reset-panel">
+            <input type="date" id="alt-reset-date" style="padding: 7px 10px;" />
+            <button type="button" class="btn-yes" id="btn-alt-reset-apply" style="white-space: nowrap;">Обновить</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Название</label>
+        <input type="text" id="t-title" placeholder="Например: Фильтр очистителя воздуха" />
+      </div>
+
+      <div class="field">
+        <label class="field-label">Режим таймера</label>
+        <div class="segmented" id="t-mode-seg">
+          <button type="button" class="seg-btn active" data-mode="period">Период</button>
+          <button type="button" class="seg-btn" data-mode="date">Дата</button>
+        </div>
+      </div>
+
+      <!-- Period Mode Fields -->
+      <div id="mode-period-fields">
+        <div class="field">
+          <label class="field-label">Интервал</label>
+          <div class="presets-row" id="period-presets">
+            <button type="button" class="preset-chip" data-val="7" data-unit="days">7 дн</button>
+            <button type="button" class="preset-chip" data-val="14" data-unit="days">14 дн</button>
+            <button type="button" class="preset-chip" data-val="1" data-unit="months">1 мес</button>
+            <button type="button" class="preset-chip" data-val="3" data-unit="months">3 мес</button>
+            <button type="button" class="preset-chip" data-val="6" data-unit="months">6 мес</button>
+            <button type="button" class="preset-chip" data-val="1" data-unit="years">1 год</button>
+          </div>
+          <div class="row-2">
+            <input type="number" id="t-period-val" min="1" max="3650" value="3" />
+            <select id="t-period-unit">
+              <option value="days">Дней</option>
+              <option value="months" selected>Месяцев</option>
+              <option value="years">Лет</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field">
+          <label class="field-label">Дата старта (по умолчанию сегодня)</label>
+          <input type="date" id="t-period-start" />
+        </div>
+      </div>
+
+      <!-- Date Mode Fields -->
+      <div id="mode-date-fields" class="hidden">
+        <div class="field">
+          <label class="field-label">Целевая дата</label>
+          <input type="date" id="t-target-date" />
+        </div>
+
+        <div class="field">
+          <label class="field-label">Повтор при обновлении</label>
+          <select id="t-repeat-rule">
+            <option value="none">Не повторять (разовая дата)</option>
+            <option value="month" selected>Каждый месяц (то же число)</option>
+            <option value="quarter">Раз в квартал (3 мес.)</option>
+            <option value="year">Каждый год</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label class="field-label">Начало шкалы (откуда идёт отсчёт)</label>
+          <input type="date" id="t-date-start" />
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Порог жёлтого цвета (остаток времени)</label>
+        <div class="segmented cols-4" id="t-warn-seg">
+          <button type="button" class="seg-btn" data-warn="20">20%</button>
+          <button type="button" class="seg-btn active" data-warn="10">10%</button>
+          <button type="button" class="seg-btn" data-warn="5">5%</button>
+          <button type="button" class="seg-btn" data-warn="2">2%</button>
+        </div>
+      </div>
+
+      <div class="preview-hint" id="t-preview-line">Срок: —</div>
+
+      <div class="modal-footer">
+        <div id="t-delete-wrap" class="hidden">
+          <button type="button" class="btn-danger" id="btn-t-delete">Удалить</button>
+          <div id="t-delete-confirm" class="confirm-actions hidden">
+            <button type="button" class="btn-danger" id="btn-t-delete-yes" style="background: var(--red); color: #fff;">Да</button>
+            <button type="button" class="btn-no" id="btn-t-delete-no">Нет</button>
+          </div>
+        </div>
+        <button type="button" class="btn-primary" id="btn-t-save">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Text Label Modal -->
+  <div class="modal-backdrop" id="text-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title" id="text-modal-title">Текстовая метка</div>
+        <button class="close-btn" data-close="text-modal">✕</button>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Текст (заголовок группы или заметка)</label>
+        <textarea id="txt-content" rows="3" placeholder="Например: Дом и фильтры"></textarea>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Стиль</label>
+        <div class="segmented" id="txt-size-seg">
+          <button type="button" class="seg-btn active" data-size="header">Заголовок кучки</button>
+          <button type="button" class="seg-btn" data-size="note">Комментарий</button>
+        </div>
+      </div>
+
+      <div class="field">
+        <label class="field-label">Цвет текста</label>
+        <div class="tint-picker" id="txt-tint-picker">
+          <button type="button" class="tint-swatch active" data-tint="neutral" style="background: #d1d5db;"></button>
+          <button type="button" class="tint-swatch" data-tint="blue" style="background: #60a5fa;"></button>
+          <button type="button" class="tint-swatch" data-tint="green" style="background: #4ade80;"></button>
+          <button type="button" class="tint-swatch" data-tint="amber" style="background: #fbbf24;"></button>
+          <button type="button" class="tint-swatch" data-tint="purple" style="background: #c084fc;"></button>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <div id="txt-delete-wrap" class="hidden">
+          <button type="button" class="btn-danger" id="btn-txt-delete">Удалить</button>
+          <div id="txt-delete-confirm" class="confirm-actions hidden">
+            <button type="button" class="btn-danger" id="btn-txt-delete-yes" style="background: var(--red); color: #fff;">Да</button>
+            <button type="button" class="btn-no" id="btn-txt-delete-no">Нет</button>
+          </div>
+        </div>
+        <button type="button" class="btn-primary" id="btn-txt-save">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Settings & JSON Backup Modal -->
+  <div class="modal-backdrop" id="settings-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-title">Настройки и данные</div>
+        <button class="close-btn" data-close="settings-modal">✕</button>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">Firebase Realtime Database</div>
+        <div class="field" style="margin-bottom: 8px;">
+          <label class="field-label">URL базы (как в DayStream, но свой узел)</label>
+          <input type="url" id="cfg-fb-url" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+        </div>
+        <div class="field" style="margin-bottom: 10px;">
+          <label class="field-label">Имя узла в базе</label>
+          <input type="text" id="cfg-fb-node" value="xltimers" placeholder="xltimers" />
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-secondary" id="btn-fb-save" style="flex: 1;">Сохранить и синхр.</button>
+          <button type="button" class="btn-secondary" id="btn-fb-pull">Загрузить из облака</button>
+        </div>
+        <div class="small-muted" id="fb-status-text" style="margin-top: 8px;">Локальный режим (URL не задан)</div>
+      </div>
+
+      <div class="settings-section">
+        <div class="settings-section-title">Экспорт и импорт JSON</div>
+        <div style="display: flex; gap: 8px; margin-bottom: 10px;">
+          <button type="button" class="btn-secondary" id="btn-export-json" style="flex: 1;">⬇ Скачать JSON</button>
+          <label class="btn-secondary" style="flex: 1; text-align: center; cursor: pointer;">
+            ⬆ Файл JSON
+            <input type="file" id="input-import-file" accept=".json,application/json" class="hidden" />
+          </label>
+        </div>
+        <div class="field" style="margin-bottom: 8px;">
+          <label class="field-label">Или вставь JSON раскладку текстом:</label>
+          <textarea id="json-paste-area" rows="3" placeholder='{"items": [...]}'></textarea>
+        </div>
+        <div style="display: flex; gap: 8px;">
+          <button type="button" class="btn-secondary" id="btn-import-merge" style="flex: 1;">+ Добавить к текущим</button>
+          <button type="button" class="btn-danger" id="btn-import-replace">Заменить всё</button>
+        </div>
+      </div>
+
+      <div class="settings-section" style="margin-bottom: 0;">
+        <div class="settings-section-title">Иконка для iPhone и GitHub</div>
+        <div class="small-muted" style="margin-bottom: 8px;">
+          Скачай готовую иконку <code>apple-touch-icon.png</code> (512×512, до 300 КБ) и положи рядом с <code>index.html</code> в репозиторий.
+        </div>
+        <button type="button" class="btn-secondary" id="btn-download-icon" style="width: 100%;">Скачать apple-touch-icon.png</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* -------------------- Constants & State -------------------- */
+      const STORAGE_KEY = 'xltimers_data_v1';
+      const VIEW_KEY = 'xltimers_view_v1';
+      const CFG_KEY = 'xltimers_cfg_v1';
+      const DAY_MS = 86400000;
+
+      let state = {
+        items: [],
+        updatedAt: 0
+      };
+
+      let view = {
+        x: 0,
+        y: 0,
+        scale: 1
+      };
+
+      let cfg = {
+        fbUrl: '',
+        fbNode: 'xltimers'
+      };
+
+      let activeFilter = null; // null | 'green' | 'warn' | 'red'
+      let contextCanvasPos = { x: 0, y: 0 };
+      let editingId = null;
+      let editingSpawnPos = null;
+      let syncTimer = null;
+      let isSyncing = false;
+
+      /* -------------------- DOM References -------------------- */
+      const viewport = document.getElementById('viewport');
+      const world = document.getElementById('world');
+      const contextMenu = document.getElementById('context-menu');
+      const toastEl = document.getElementById('toast');
+
+      /* -------------------- Helpers -------------------- */
+      function uid() {
+        return 'xl_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+      }
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(showToast._t);
+        showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2300);
+      }
+
+      function toDateInputValue(ts) {
+        const d = new Date(ts);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        return `${y}-${m}-${day}`;
+      }
+
+      function parseDateInput(str, keepTimeFromTs = null) {
+        if (!str) return Date.now();
+        const [y, m, d] = str.split('-').map(Number);
+        const dt = new Date(y, m - 1, d, 12, 0, 0, 0);
+        if (keepTimeFromTs) {
+          const orig = new Date(keepTimeFromTs);
+          dt.setHours(orig.getHours(), orig.getMinutes(), 0, 0);
+        }
+        return dt.getTime();
+      }
+
+      function addMonthsSafe(ts, months) {
+        const d = new Date(ts);
+        const origDay = d.getDate();
+        d.setDate(1);
+        d.setMonth(d.getMonth() + months);
+        const maxDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+        d.setDate(Math.min(origDay, maxDay));
+        return d.getTime();
+      }
+
+      function computePeriodEnd(startTs, val, unit) {
+        const n = Math.max(1, Number(val) || 1);
+        if (unit === 'days') return startTs + n * DAY_MS;
+        if (unit === 'months') return addMonthsSafe(startTs, n);
+        if (unit === 'years') return addMonthsSafe(startTs, n * 12);
+        return startTs + n * DAY_MS;
+      }
+
+      function formatShortDate(ts) {
+        const d = new Date(ts);
+        return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }).replace('.', '');
+      }
+
+      function formatRemaining(endTs, nowTs) {
+        const diff = endTs - nowTs;
+        const abs = Math.abs(diff);
+
+        if (diff <= 0) {
+          const daysOver = Math.floor(abs / DAY_MS);
+          if (daysOver === 0) {
+            const hrs = Math.max(1, Math.floor(abs / 3600000));
+            return `+${hrs} ч.`;
+          }
+          return `+${daysOver} дн.`;
+        }
+
+        const totalHours = Math.floor(diff / 3600000);
+        if (totalHours < 1) return '< 1 ч.';
+        if (totalHours < 24) return `${totalHours} ч.`;
+
+        const days = Math.ceil(diff / DAY_MS);
+        if (days < 60) return `${days} дн.`;
+
+        const months = Math.floor(days / 30);
+        const remDays = days % 30;
+        if (months < 12) {
+          return remDays > 3 ? `${months} мес. ${remDays} дн.` : `${months} мес.`;
+        }
+        const years = Math.floor(months / 12);
+        const remMonths = months % 12;
+        return remMonths > 0 ? `${years} г. ${remMonths} мес.` : `${years} г.`;
+      }
+
+      function evaluateTimer(item, nowTs = Date.now()) {
+        const start = item.startMs;
+        const end = item.endMs;
+        const total = Math.max(1, end - start);
+        const remaining = end - nowTs;
+        const remRatio = remaining / total;
+        const elapsedRatio = Math.min(1, Math.max(0, (nowTs - start) / total));
+        const warnRatio = (item.warnPct || 10) / 100;
+        const orangeRatio = Math.min(0.02, warnRatio * 0.4);
+
+        let colorClass = 'c-green';
+        let statusKey = 'green';
+
+        if (remaining <= 0) {
+          colorClass = 'c-red';
+          statusKey = 'red';
+        } else if (remRatio <= orangeRatio) {
+          colorClass = 'c-orange';
+          statusKey = 'warn';
+        } else if (remRatio <= warnRatio) {
+          colorClass = 'c-yellow';
+          statusKey = 'warn';
+        }
+
+        // Visual fill percentage (3% minimum so green beacon is visible right after reset)
+        const fillPct = remaining <= 0 ? 100 : Math.max(3, Math.min(100, elapsedRatio * 100));
+
+        return {
+          colorClass,
+          statusKey,
+          fillPct,
+          remainingText: formatRemaining(end, nowTs),
+          endDateText: formatShortDate(end),
+          isOverdue: remaining <= 0
+        };
+      }
+
+      /* -------------------- Icon & Manifest Generation -------------------- */
+      function generateAppIconDataURL() {
+        const size = 512;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+
+        // Dark background
+        ctx.fillStyle = '#0d0f12';
+        ctx.fillRect(0, 0, size, size);
+
+        // Subtle inner card
+        ctx.fillStyle = '#161920';
+        ctx.beginPath();
+        ctx.roundRect(56, 56, 400, 400, 88);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+        ctx.lineWidth = 4;
+        ctx.stroke();
+
+        // Three signature progress bars (green, yellow, orange/red)
+        const bars = [
+          { y: 168, pct: 0.34, color: '#22c55e', glow: 'rgba(34,197,94,0.55)' },
+          { y: 256, pct: 0.78, color: '#eab308', glow: 'rgba(234,179,8,0.55)' },
+          { y: 344, pct: 0.94, color: '#f97316', glow: 'rgba(249,115,22,0.6)' }
+        ];
+
+        const trackX = 114;
+        const trackW = 284;
+        const trackH = 18;
+
+        bars.forEach(b => {
+          // Track
+          ctx.fillStyle = 'rgba(255,255,255,0.09)';
+          ctx.beginPath();
+          ctx.roundRect(trackX, b.y - trackH / 2, trackW, trackH, 9);
+          ctx.fill();
+
+          // Fill
+          const fw = trackW * b.pct;
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.roundRect(trackX, b.y - trackH / 2, fw, trackH, 9);
+          ctx.fill();
+
+          // Beacon
+          ctx.save();
+          ctx.shadowColor = b.glow;
+          ctx.shadowBlur = 22;
+          ctx.fillStyle = b.color;
+          ctx.beginPath();
+          ctx.arc(trackX + fw, b.y, 19, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          ctx.strokeStyle = '#161920';
+          ctx.lineWidth = 5;
+          ctx.beginPath();
+          ctx.arc(trackX + fw, b.y, 19, 0, Math.PI * 2);
+          ctx.stroke();
+        });
+
+        return c.toDataURL('image/png');
+      }
+
+      function setupPWA() {
+        try {
+          const iconDataUrl = generateAppIconDataURL();
+          const iconLink = document.getElementById('apple-touch-icon-link');
+          if (iconLink) iconLink.href = iconDataUrl;
+
+          const manifest = {
+            name: 'XLtimers',
+            short_name: 'XLtimers',
+            start_url: '.',
+            display: 'standalone',
+            background_color: '#0d0f12',
+            theme_color: '#0d0f12',
+            icons: [
+              { src: iconDataUrl, sizes: '512x512', type: 'image/png' }
+            ]
+          };
+          const blob = new Blob([JSON.stringify(manifest)], { type: 'application/json' });
+          document.getElementById('manifest-link').href = URL.createObjectURL(blob);
+        } catch (e) {
+          console.warn('PWA setup fallback', e);
+        }
+      }
+
+      /* -------------------- Persistence & Firebase Sync -------------------- */
+      function loadLocal() {
+        try {
+          const rawCfg = localStorage.getItem(CFG_KEY);
+          if (rawCfg) cfg = { ...cfg, ...JSON.parse(rawCfg) };
+
+          const rawView = localStorage.getItem(VIEW_KEY);
+          if (rawView) view = { ...view, ...JSON.parse(rawView) };
+
+          const rawState = localStorage.getItem(STORAGE_KEY);
+          if (rawState) {
+            state = JSON.parse(rawState);
+          } else {
+            seedStarterItems();
+          }
+        } catch (e) {
+          console.error('Load error', e);
+          seedStarterItems();
+        }
+      }
+
+      function seedStarterItems() {
+        const now = Date.now();
+        state = {
+          updatedAt: now,
+          items: [
+            {
+              id: uid(),
+              type: 'text',
+              text: 'Дом и техника',
+              size: 'header',
+              tint: 'neutral',
+              x: 40,
+              y: 40
+            },
+            {
+              id: uid(),
+              type: 'timer',
+              title: 'Зубная щётка',
+              mode: 'period',
+              periodVal: 3,
+              periodUnit: 'months',
+              startMs: now - 25 * DAY_MS,
+              endMs: addMonthsSafe(now - 25 * DAY_MS, 3),
+              warnPct: 10,
+              x: 40,
+              y: 92
+            },
+            {
+              id: uid(),
+              type: 'timer',
+              title: 'Фильтр очистителя воздуха',
+              mode: 'period',
+              periodVal: 6,
+              periodUnit: 'months',
+              startMs: now - 168 * DAY_MS,
+              endMs: now + 12 * DAY_MS,
+              warnPct: 10,
+              x: 296,
+              y: 92
+            },
+            {
+              id: uid(),
+              type: 'text',
+              text: 'Финансы и даты',
+              size: 'header',
+              tint: 'blue',
+              x: 40,
+              y: 230
+            },
+            {
+              id: uid(),
+              type: 'timer',
+              title: 'Квартальный налог',
+              mode: 'date',
+              repeatRule: 'quarter',
+              startMs: now - 88 * DAY_MS,
+              endMs: now + 2 * DAY_MS,
+              warnPct: 10,
+              x: 40,
+              y: 282
+            }
+          ]
+        };
+        saveLocal(false);
+      }
+
+      function saveLocal(triggerCloud = true) {
+        state.updatedAt = Date.now();
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (e) {
+          console.error('Storage full', e);
+        }
+        if (triggerCloud && cfg.fbUrl) {
+          scheduleCloudPush();
+        }
+      }
+
+      function saveView() {
+        try {
+          localStorage.setItem(VIEW_KEY, JSON.stringify(view));
+        } catch (_) {}
+      }
+
+      function getFirebaseEndpoint() {
+        const base = (cfg.fbUrl || '').trim().replace(/\/+$/, '');
+        if (!base) return null;
+        const node = (cfg.fbNode || 'xltimers').trim().replace(/^\/+|\/+$/g, '') || 'xltimers';
+        return `${base}/${node}.json`;
+      }
+
+      function setSyncStatus(status, label) {
+        const dot = document.getElementById('sync-dot');
+        const txt = document.getElementById('fb-status-text');
+        dot.className = 'sync-indicator ' + (status || '');
+        if (txt && label) txt.textContent = label;
+      }
+
+      function scheduleCloudPush() {
+        clearTimeout(syncTimer);
+        syncTimer = setTimeout(() => pushToCloud(), 900);
+      }
+
+      async function pushToCloud() {
+        const endpoint = getFirebaseEndpoint();
+        if (!endpoint) {
+          setSyncStatus('', 'Локальный режим (URL не задан)');
+          return;
+        }
+        if (isSyncing) return;
+        isSyncing = true;
+        setSyncStatus('syncing', 'Сохранение в облако...');
+        try {
+          const res = await fetch(endpoint, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state)
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          setSyncStatus('synced', `Синхронизировано (${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })})`);
+        } catch (err) {
+          console.error('Firebase push error:', err);
+          setSyncStatus('error', 'Ошибка синхронизации: ' + err.message);
+        } finally {
+          isSyncing = false;
+        }
+      }
+
+      async function pullFromCloud(forceOverwrite = false) {
+        const endpoint = getFirebaseEndpoint();
+        if (!endpoint) {
+          setSyncStatus('', 'Локальный режим (URL не задан)');
+          return;
+        }
+        setSyncStatus('syncing', 'Проверка облака...');
+        try {
+          const res = await fetch(endpoint);
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          const remote = await res.json();
+          if (remote && Array.isArray(remote.items)) {
+            if (forceOverwrite || (remote.updatedAt || 0) > (state.updatedAt || 0)) {
+              state = remote;
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+              renderAll();
+              if (forceOverwrite) showToast('Данные загружены из облака');
+            } else if ((state.updatedAt || 0) > (remote.updatedAt || 0)) {
+              await pushToCloud();
+            }
+          } else if (state.items.length > 0) {
+            await pushToCloud();
+          }
+          setSyncStatus('synced', `Синхронизировано (${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })})`);
+        } catch (err) {
+          console.error('Firebase pull error:', err);
+          setSyncStatus('error', 'Ошибка загрузки: ' + err.message);
+        }
+      }
+
+      /* -------------------- Canvas Transform & Rendering -------------------- */
+      function applyTransform() {
+        world.style.transform = `translate3d(${view.x}px, ${view.y}px, 0) scale(${view.scale})`;
+        const gridStep = 28 * view.scale;
+        viewport.style.backgroundSize = `${gridStep}px ${gridStep}px`;
+        viewport.style.backgroundPosition = `${view.x}px ${view.y}px`;
+        document.getElementById('zoom-label').textContent = Math.round(view.scale * 100) + '%';
+      }
+
+      function screenToCanvas(clientX, clientY) {
+        return {
+          x: (clientX - view.x) / view.scale,
+          y: (clientY - view.y) / view.scale
+        };
+      }
+
+      function zoomAt(clientX, clientY, newScale) {
+        const clamped = Math.min(2.6, Math.max(0.25, newScale));
+        const ratio = clamped / view.scale;
+        view.x = clientX - (clientX - view.x) * ratio;
+        view.y = clientY - (clientY - view.y) * ratio;
+        view.scale = clamped;
+        applyTransform();
+        saveView();
+      }
+
+      function fitAllItems() {
+        if (!state.items.length) {
+          view = { x: window.innerWidth / 2 - 120, y: window.innerHeight / 2 - 80, scale: 1 };
+          applyTransform();
+          saveView();
+          return;
+        }
+        let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+        state.items.forEach(it => {
+          const w = it.type === 'timer' ? 236 : 220;
+          const h = it.type === 'timer' ? 76 : 42;
+          minX = Math.min(minX, it.x);
+          minY = Math.min(minY, it.y);
+          maxX = Math.max(maxX, it.x + w);
+          maxY = Math.max(maxY, it.y + h);
+        });
+
+        const pad = 70;
+        const contentW = Math.max(100, maxX - minX);
+        const contentH = Math.max(100, maxY - minY);
+        const availW = window.innerWidth - pad * 2;
+        const availH = window.innerHeight - pad * 2 - 40;
+        const scale = Math.min(1.25, Math.max(0.3, Math.min(availW / contentW, availH / contentH)));
+
+        const centerX = (minX + maxX) / 2;
+        const centerY = (minY + maxY) / 2;
+
+        view.scale = scale;
+        view.x = window.innerWidth / 2 - centerX * scale;
+        view.y = window.innerHeight / 2 - centerY * scale + 14;
+        applyTransform();
+        saveView();
+      }
+
+      function escapeHtml(str) {
+        return String(str || '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function renderAll() {
+        const now = Date.now();
+        let cGreen = 0, cWarn = 0, cRed = 0;
+
+        const frag = document.createDocumentFragment();
+
+        state.items.forEach(item => {
+          const el = document.createElement('div');
+          el.className = 'canvas-item';
+          el.dataset.id = item.id;
+          el.style.left = item.x + 'px';
+          el.style.top = item.y + 'px';
+
+          if (item.type === 'timer') {
+            const ev = evaluateTimer(item, now);
+            if (ev.statusKey === 'green') cGreen++;
+            else if (ev.statusKey === 'warn') cWarn++;
+            else if (ev.statusKey === 'red') cRed++;
+
+            if (activeFilter && activeFilter !== ev.statusKey) {
+              el.classList.add('dimmed');
+            }
+
+            const statusBorderClass = ev.statusKey === 'red' ? 'status-overdue' : (ev.colorClass === 'c-orange' ? 'status-orange' : '');
+
+            el.innerHTML = `
+              <div class="timer-card ${ev.colorClass} ${statusBorderClass}">
+                <div class="timer-title">${escapeHtml(item.title)}</div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width: ${ev.fillPct}%"></div>
+                  <div class="progress-beacon" style="left: ${ev.fillPct}%"></div>
+                </div>
+                <div class="timer-meta">
+                  <span class="timer-remaining">${ev.remainingText}</span>
+                  <span class="timer-date-hint">${ev.endDateText}</span>
+                </div>
+              </div>
+            `;
+          } else {
+            if (activeFilter) el.classList.add('dimmed');
+            const sizeCls = item.size === 'note' ? 'size-note' : 'size-header';
+            const tintCls = 'tint-' + (item.tint || 'neutral');
+            el.innerHTML = `<div class="text-node ${sizeCls} ${tintCls}">${escapeHtml(item.text)}</div>`;
+          }
+
+          attachItemEvents(el, item);
+          frag.appendChild(el);
+        });
+
+        world.innerHTML = '';
+        world.appendChild(frag);
+
+        document.getElementById('count-green').textContent = cGreen;
+        document.getElementById('count-warn').textContent = cWarn;
+        document.getElementById('count-red').textContent = cRed;
+      }
+
+      /* -------------------- Canvas & Item Gestures -------------------- */
+      let lastTapTime = 0;
+      let lastTapX = 0;
+      let lastTapY = 0;
+      let lastTapTargetId = null;
+
+      function hideContextMenu() {
+        contextMenu.classList.remove('open');
+      }
+
+      function showContextMenu(clientX, clientY) {
+        contextCanvasPos = screenToCanvas(clientX, clientY);
+        const safeX = Math.min(window.innerWidth - 95, Math.max(95, clientX));
+        const safeY = Math.min(window.innerHeight - 70, Math.max(80, clientY));
+        contextMenu.style.left = safeX + 'px';
+        contextMenu.style.top = safeY + 'px';
+        contextMenu.classList.add('open');
+      }
+
+      function attachItemEvents(el, item) {
+        let dragging = false;
+        let startClientX = 0;
+        let startClientY = 0;
+        let origX = 0;
+        let origY = 0;
+        let moved = false;
+
+        el.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0 && e.pointerType === 'mouse') return;
+          e.stopPropagation();
+          hideContextMenu();
+
+          dragging = true;
+          moved = false;
+          startClientX = e.clientX;
+          startClientY = e.clientY;
+          origX = item.x;
+          origY = item.y;
+          el.setPointerCapture(e.pointerId);
+        });
+
+        el.addEventListener('pointermove', (e) => {
+          if (!dragging) return;
+          const dx = e.clientX - startClientX;
+          const dy = e.clientY - startClientY;
+          if (!moved && Math.hypot(dx, dy) > 5) {
+            moved = true;
+            el.classList.add('dragging');
+          }
+          if (moved) {
+            item.x = Math.round(origX + dx / view.scale);
+            item.y = Math.round(origY + dy / view.scale);
+            el.style.left = item.x + 'px';
+            el.style.top = item.y + 'px';
+          }
+        });
+
+        el.addEventListener('pointerup', (e) => {
+          if (!dragging) return;
+          dragging = false;
+          el.classList.remove('dragging');
+          try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+
+          if (moved) {
+            saveLocal(true);
+            return;
+          }
+
+          // Detect Double-Tap / Double-Click on Item
+          const now = Date.now();
+          if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
+            lastTapTime = 0;
+            lastTapTargetId = null;
+            openEditItem(item);
+          } else {
+            lastTapTime = now;
+            lastTapX = e.clientX;
+            lastTapY = e.clientY;
+            lastTapTargetId = item.id;
+          }
+        });
+      }
+
+      // Viewport Pan, Pinch-Zoom & Empty Canvas Double-Tap
+      const activePointers = new Map();
+      let isPanning = false;
+      let panStartX = 0;
+      let panStartY = 0;
+      let panOrigViewX = 0;
+      let panOrigViewY = 0;
+      let panMoved = false;
+      let lastPinchDist = 0;
+
+      viewport.addEventListener('pointerdown', (e) => {
+        if (e.target !== viewport && e.target !== world) return;
+        hideContextMenu();
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 1) {
+          isPanning = true;
+          panMoved = false;
+          panStartX = e.clientX;
+          panStartY = e.clientY;
+          panOrigViewX = view.x;
+          panOrigViewY = view.y;
+          viewport.classList.add('grabbing');
+        } else if (activePointers.size === 2) {
+          isPanning = false;
+          const pts = Array.from(activePointers.values());
+          lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+        }
+      });
+
+      viewport.addEventListener('pointermove', (e) => {
+        if (!activePointers.has(e.pointerId)) return;
+        const prev = activePointers.get(e.pointerId);
+        activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+        if (activePointers.size === 2) {
+          const pts = Array.from(activePointers.values());
+          const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+          const midX = (pts[0].x + pts[1].x) / 2;
+          const midY = (pts[0].y + pts[1].y) / 2;
+          if (lastPinchDist > 0) {
+            const factor = dist / lastPinchDist;
+            zoomAt(midX, midY, view.scale * factor);
+          }
+          lastPinchDist = dist;
+          panMoved = true;
+          return;
+        }
+
+        if (isPanning && activePointers.size === 1) {
+          const dx = e.clientX - panStartX;
+          const dy = e.clientY - panStartY;
+          if (Math.hypot(dx, dy) > 4) panMoved = true;
+          view.x = panOrigViewX + dx;
+          view.y = panOrigViewY + dy;
+          applyTransform();
+        }
+      });
+
+      function endViewportPointer(e) {
+        if (!activePointers.has(e.pointerId)) return;
+        activePointers.delete(e.pointerId);
+        viewport.classList.remove('grabbing');
+
+        if (activePointers.size < 2) {
+          lastPinchDist = 0;
+        }
+
+        if (isPanning && activePointers.size === 0) {
+          isPanning = false;
+          if (panMoved) {
+            saveView();
+          } else {
+            // Check Double-Tap on empty space
+            const now = Date.now();
+            if (lastTapTargetId === null && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
+              lastTapTime = 0;
+              showContextMenu(e.clientX, e.clientY);
+            } else {
+              lastTapTime = now;
+              lastTapX = e.clientX;
+              lastTapY = e.clientY;
+              lastTapTargetId = null;
+            }
+          }
+        }
+      }
+
+      viewport.addEventListener('pointerup', endViewportPointer);
+      viewport.addEventListener('pointercancel', endViewportPointer);
+
+      // Mac Trackpad Pan & Pinch-to-Zoom / Wheel
+      viewport.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        hideContextMenu();
+        if (e.ctrlKey || e.metaKey) {
+          const factor = Math.exp(-e.deltaY * 0.01);
+          zoomAt(e.clientX, e.clientY, view.scale * factor);
+        } else {
+          view.x -= e.deltaX;
+          view.y -= e.deltaY;
+          applyTransform();
+          clearTimeout(viewport._wheelSave);
+          viewport._wheelSave = setTimeout(saveView, 250);
+        }
+      }, { passive: false });
+
+      /* -------------------- Modals & Timer Logic -------------------- */
+      function openModal(id) {
+        document.getElementById(id).classList.add('open');
+      }
+
+      function closeModal(id) {
+        document.getElementById(id).classList.remove('open');
+      }
+
+      document.querySelectorAll('[data-close]').forEach(btn => {
+        btn.addEventListener('click', () => closeModal(btn.dataset.close));
+      });
+
+      document.querySelectorAll('.modal-backdrop').forEach(bd => {
+        bd.addEventListener('click', (e) => {
+          if (e.target === bd) bd.classList.remove('open');
+        });
+      });
+
+      // Context menu actions
+      document.getElementById('ctx-new-timer').addEventListener('click', () => {
+        hideContextMenu();
+        openNewTimerModal(contextCanvasPos);
+      });
+
+      document.getElementById('ctx-new-text').addEventListener('click', () => {
+        hideContextMenu();
+        openNewTextModal(contextCanvasPos);
+      });
+
+      document.getElementById('btn-quick-add').addEventListener('click', () => {
+        const center = screenToCanvas(window.innerWidth / 2 - 118, window.innerHeight / 2 - 40);
+        openNewTimerModal(center);
+      });
+
+      /* --- Timer Modal Setup --- */
+      let currentTimerMode = 'period';
+      let currentWarnPct = 10;
+
+      function setTimerModeUI(mode) {
+        currentTimerMode = mode;
+        document.querySelectorAll('#t-mode-seg .seg-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.mode === mode);
+        });
+        document.getElementById('mode-period-fields').classList.toggle('hidden', mode !== 'period');
+        document.getElementById('mode-date-fields').classList.toggle('hidden', mode !== 'date');
+        updateTimerPreview();
+      }
+
+      function setWarnPctUI(pct) {
+        currentWarnPct = Number(pct) || 10;
+        document.querySelectorAll('#t-warn-seg .seg-btn').forEach(b => {
+          b.classList.toggle('active', Number(b.dataset.warn) === currentWarnPct);
+        });
+      }
+
+      function updateTimerPreview() {
+        const previewEl = document.getElementById('t-preview-line');
+        const now = Date.now();
+        let startMs, endMs;
+
+        if (currentTimerMode === 'period') {
+          startMs = parseDateInput(document.getElementById('t-period-start').value, now);
+          const val = document.getElementById('t-period-val').value;
+          const unit = document.getElementById('t-period-unit').value;
+          endMs = computePeriodEnd(startMs, val, unit);
+        } else {
+          startMs = parseDateInput(document.getElementById('t-date-start').value, now);
+          endMs = parseDateInput(document.getElementById('t-target-date').value, now);
+        }
+
+        const dateStr = new Date(endMs).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+        const remStr = formatRemaining(endMs, now);
+        previewEl.textContent = `Срок: ${dateStr} (${remStr})`;
+      }
+
+      document.querySelectorAll('#t-mode-seg .seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => setTimerModeUI(btn.dataset.mode));
+      });
+
+      document.querySelectorAll('#t-warn-seg .seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => setWarnPctUI(btn.dataset.warn));
+      });
+
+      document.querySelectorAll('#period-presets .preset-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          document.getElementById('t-period-val').value = chip.dataset.val;
+          document.getElementById('t-period-unit').value = chip.dataset.unit;
+          updateTimerPreview();
+        });
+      });
+
+      ['t-period-val', 't-period-unit', 't-period-start', 't-target-date', 't-date-start'].forEach(id => {
+        document.getElementById(id).addEventListener('input', updateTimerPreview);
+        document.getElementById(id).addEventListener('change', updateTimerPreview);
+      });
+
+      function resetRenewUI() {
+        document.getElementById('renew-step-1').classList.remove('hidden');
+        document.getElementById('renew-step-2').classList.add('hidden');
+        document.getElementById('alt-reset-panel').classList.add('hidden');
+        document.getElementById('alt-reset-date').value = toDateInputValue(Date.now());
+      }
+
+      document.getElementById('btn-renew-init').addEventListener('click', () => {
+        document.getElementById('renew-step-1').classList.add('hidden');
+        document.getElementById('renew-step-2').classList.remove('hidden');
+      });
+
+      document.getElementById('btn-renew-no').addEventListener('click', () => {
+        resetRenewUI();
+      });
+
+      document.getElementById('btn-alt-reset-toggle').addEventListener('click', () => {
+        document.getElementById('alt-reset-panel').classList.toggle('hidden');
+      });
+
+      function executeCycleRenew(customResetTs = null) {
+        const item = state.items.find(i => i.id === editingId);
+        if (!item) return;
+
+        const baseNow = customResetTs || Date.now();
+
+        if (item.mode === 'period') {
+          item.startMs = baseNow;
+          item.endMs = computePeriodEnd(baseNow, item.periodVal, item.periodUnit);
+        } else {
+          // Date mode: advance deadline cleanly by calendar rule
+          const rule = item.repeatRule || 'none';
+          if (rule === 'none') {
+            item.startMs = baseNow;
+            showToast('Разовый таймер отмечен обновлённым');
+          } else {
+            const monthsStep = rule === 'month' ? 1 : (rule === 'quarter' ? 3 : 12);
+            let nextEnd = addMonthsSafe(item.endMs, monthsStep);
+            // If old deadline was way in the past, advance until it's ahead of baseNow
+            let safety = 0;
+            while (nextEnd <= baseNow && safety < 120) {
+              nextEnd = addMonthsSafe(nextEnd, monthsStep);
+              safety++;
+            }
+            item.startMs = baseNow;
+            item.endMs = nextEnd;
+          }
+        }
+
+        saveLocal(true);
+        renderAll();
+        closeModal('timer-modal');
+        showToast('Цикл обновлён ✓');
+      }
+
+      document.getElementById('btn-renew-yes').addEventListener('click', () => {
+        executeCycleRenew(null);
+      });
+
+      document.getElementById('btn-alt-reset-apply').addEventListener('click', () => {
+        const dateStr = document.getElementById('alt-reset-date').value;
+        const ts = parseDateInput(dateStr, Date.now());
+        executeCycleRenew(ts);
+      });
+
+      function openNewTimerModal(pos) {
+        editingId = null;
+        editingSpawnPos = pos;
+        const now = Date.now();
+
+        document.getElementById('timer-modal-title').textContent = 'Новый таймер';
+        document.getElementById('renew-section').classList.add('hidden');
+        document.getElementById('t-delete-wrap').classList.add('hidden');
+
+        document.getElementById('t-title').value = '';
+        document.getElementById('t-period-val').value = 3;
+        document.getElementById('t-period-unit').value = 'months';
+        document.getElementById('t-period-start').value = toDateInputValue(now);
+
+        document.getElementById('t-target-date').value = toDateInputValue(addMonthsSafe(now, 1));
+        document.getElementById('t-repeat-rule').value = 'month';
+        document.getElementById('t-date-start').value = toDateInputValue(now);
+
+        setTimerModeUI('period');
+        setWarnPctUI(10);
+        openModal('timer-modal');
+        setTimeout(() => document.getElementById('t-title').focus(), 120);
+      }
+
+      function openEditTimerModal(item) {
+        editingId = item.id;
+        editingSpawnPos = null;
+
+        document.getElementById('timer-modal-title').textContent = 'Таймер';
+        document.getElementById('renew-section').classList.remove('hidden');
+        resetRenewUI();
+
+        document.getElementById('renew-stat-start').textContent = 'Старт: ' + formatShortDate(item.startMs);
+        document.getElementById('renew-stat-end').textContent = 'Срок: ' + formatShortDate(item.endMs);
+
+        document.getElementById('t-delete-wrap').classList.remove('hidden');
+        document.getElementById('btn-t-delete').classList.remove('hidden');
+        document.getElementById('t-delete-confirm').classList.add('hidden');
+
+        document.getElementById('t-title').value = item.title || '';
+        document.getElementById('t-period-val').value = item.periodVal || 3;
+        document.getElementById('t-period-unit').value = item.periodUnit || 'months';
+        document.getElementById('t-period-start').value = toDateInputValue(item.startMs);
+
+        document.getElementById('t-target-date').value = toDateInputValue(item.endMs);
+        document.getElementById('t-repeat-rule').value = item.repeatRule || 'month';
+        document.getElementById('t-date-start').value = toDateInputValue(item.startMs);
+
+        setTimerModeUI(item.mode || 'period');
+        setWarnPctUI(item.warnPct || 10);
+        openModal('timer-modal');
+      }
+
+      document.getElementById('btn-t-save').addEventListener('click', () => {
+        const title = document.getElementById('t-title').value.trim() || 'Без названия';
+        const now = Date.now();
+        let startMs, endMs;
+
+        if (currentTimerMode === 'period') {
+          startMs = parseDateInput(document.getElementById('t-period-start').value, now);
+          const val = Math.max(1, Number(document.getElementById('t-period-val').value) || 1);
+          const unit = document.getElementById('t-period-unit').value;
+          endMs = computePeriodEnd(startMs, val, unit);
+        } else {
+          startMs = parseDateInput(document.getElementById('t-date-start').value, now);
+          endMs = parseDateInput(document.getElementById('t-target-date').value, now);
+          if (endMs <= startMs) {
+            startMs = Math.min(startMs, endMs - DAY_MS);
+          }
+        }
+
+        const payload = {
+          type: 'timer',
+          title,
+          mode: currentTimerMode,
+          periodVal: Math.max(1, Number(document.getElementById('t-period-val').value) || 1),
+          periodUnit: document.getElementById('t-period-unit').value,
+          repeatRule: document.getElementById('t-repeat-rule').value,
+          startMs,
+          endMs,
+          warnPct: currentWarnPct
+        };
+
+        if (editingId) {
+          const idx = state.items.findIndex(i => i.id === editingId);
+          if (idx !== -1) {
+            state.items[idx] = { ...state.items[idx], ...payload };
+          }
+        } else {
+          state.items.push({
+            id: uid(),
+            x: Math.round(editingSpawnPos?.x ?? 100),
+            y: Math.round(editingSpawnPos?.y ?? 100),
+            ...payload
+          });
+        }
+
+        saveLocal(true);
+        renderAll();
+        closeModal('timer-modal');
+      });
+
+      // Delete Timer
+      document.getElementById('btn-t-delete').addEventListener('click', () => {
+        document.getElementById('btn-t-delete').classList.add('hidden');
+        document.getElementById('t-delete-confirm').classList.remove('hidden');
+      });
+      document.getElementById('btn-t-delete-no').addEventListener('click', () => {
+        document.getElementById('btn-t-delete').classList.remove('hidden');
+        document.getElementById('t-delete-confirm').classList.add('hidden');
+      });
+      document.getElementById('btn-t-delete-yes').addEventListener('click', () => {
+        state.items = state.items.filter(i => i.id !== editingId);
+        saveLocal(true);
+        renderAll();
+        closeModal('timer-modal');
+        showToast('Таймер удалён');
+      });
+
+      /* --- Text Label Modal Setup --- */
+      let currentTxtSize = 'header';
+      let currentTxtTint = 'neutral';
+
+      function setTextSizeUI(size) {
+        currentTxtSize = size;
+        document.querySelectorAll('#txt-size-seg .seg-btn').forEach(b => {
+          b.classList.toggle('active', b.dataset.size === size);
+        });
+      }
+
+      function setTextTintUI(tint) {
+        currentTxtTint = tint;
+        document.querySelectorAll('#txt-tint-picker .tint-swatch').forEach(s => {
+          s.classList.toggle('active', s.dataset.tint === tint);
+        });
+      }
+
+      document.querySelectorAll('#txt-size-seg .seg-btn').forEach(b => {
+        b.addEventListener('click', () => setTextSizeUI(b.dataset.size));
+      });
+
+      document.querySelectorAll('#txt-tint-picker .tint-swatch').forEach(s => {
+        s.addEventListener('click', () => setTextTintUI(s.dataset.tint));
+      });
+
+      function openNewTextModal(pos) {
+        editingId = null;
+        editingSpawnPos = pos;
+        document.getElementById('text-modal-title').textContent = 'Новый текст';
+        document.getElementById('txt-content').value = '';
+        document.getElementById('txt-delete-wrap').classList.add('hidden');
+        setTextSizeUI('header');
+        setTextTintUI('neutral');
+        openModal('text-modal');
+        setTimeout(() => document.getElementById('txt-content').focus(), 120);
+      }
+
+      function openEditTextModal(item) {
+        editingId = item.id;
+        editingSpawnPos = null;
+        document.getElementById('text-modal-title').textContent = 'Редактировать текст';
+        document.getElementById('txt-content').value = item.text || '';
+        document.getElementById('txt-delete-wrap').classList.remove('hidden');
+        document.getElementById('btn-txt-delete').classList.remove('hidden');
+        document.getElementById('txt-delete-confirm').classList.add('hidden');
+        setTextSizeUI(item.size || 'header');
+        setTextTintUI(item.tint || 'neutral');
+        openModal('text-modal');
+      }
+
+      document.getElementById('btn-txt-save').addEventListener('click', () => {
+        const text = document.getElementById('txt-content').value.trim();
+        if (!text) {
+          closeModal('text-modal');
+          return;
+        }
+        if (editingId) {
+          const idx = state.items.findIndex(i => i.id === editingId);
+          if (idx !== -1) {
+            state.items[idx] = { ...state.items[idx], text, size: currentTxtSize, tint: currentTxtTint };
+          }
+        } else {
+          state.items.push({
+            id: uid(),
+            type: 'text',
+            text,
+            size: currentTxtSize,
+            tint: currentTxtTint,
+            x: Math.round(editingSpawnPos?.x ?? 100),
+            y: Math.round(editingSpawnPos?.y ?? 100)
+          });
+        }
+        saveLocal(true);
+        renderAll();
+        closeModal('text-modal');
+      });
+
+      document.getElementById('btn-txt-delete').addEventListener('click', () => {
+        document.getElementById('btn-txt-delete').classList.add('hidden');
+        document.getElementById('txt-delete-confirm').classList.remove('hidden');
+      });
+      document.getElementById('btn-txt-delete-no').addEventListener('click', () => {
+        document.getElementById('btn-txt-delete').classList.remove('hidden');
+        document.getElementById('txt-delete-confirm').classList.add('hidden');
+      });
+      document.getElementById('btn-txt-delete-yes').addEventListener('click', () => {
+        state.items = state.items.filter(i => i.id !== editingId);
+        saveLocal(true);
+        renderAll();
+        closeModal('text-modal');
+        showToast('Текст удалён');
+      });
+
+      function openEditItem(item) {
+        if (item.type === 'timer') openEditTimerModal(item);
+        else openEditTextModal(item);
+      }
+
+      /* -------------------- Top HUD Controls -------------------- */
+      document.querySelectorAll('.status-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          const f = chip.dataset.filter;
+          activeFilter = (activeFilter === f) ? null : f;
+          document.querySelectorAll('.status-chip').forEach(c => {
+            c.classList.toggle('active', c.dataset.filter === activeFilter);
+          });
+          renderAll();
+        });
+      });
+
+      document.getElementById('btn-fit').addEventListener('click', fitAllItems);
+
+      document.getElementById('btn-zoom-in').addEventListener('click', () => {
+        zoomAt(window.innerWidth / 2, window.innerHeight / 2, view.scale * 1.25);
+      });
+      document.getElementById('btn-zoom-out').addEventListener('click', () => {
+        zoomAt(window.innerWidth / 2, window.innerHeight / 2, view.scale / 1.25);
+      });
+      document.getElementById('zoom-label').addEventListener('click', () => {
+        zoomAt(window.innerWidth / 2, window.innerHeight / 2, 1);
+      });
+
+      document.getElementById('btn-sync').addEventListener('click', () => {
+        if (!cfg.fbUrl) {
+          openSettingsModal();
+        } else {
+          pullFromCloud(false);
+          showToast('Синхронизация...');
+        }
+      });
+
+      /* -------------------- Settings, JSON Export/Import & Icon -------------------- */
+      function openSettingsModal() {
+        document.getElementById('cfg-fb-url').value = cfg.fbUrl || '';
+        document.getElementById('cfg-fb-node').value = cfg.fbNode || 'xltimers';
+        document.getElementById('json-paste-area').value = '';
+        openModal('settings-modal');
+      }
+
+      document.getElementById('btn-settings').addEventListener('click', openSettingsModal);
+
+      document.getElementById('btn-fb-save').addEventListener('click', () => {
+        cfg.fbUrl = document.getElementById('cfg-fb-url').value.trim();
+        cfg.fbNode = document.getElementById('cfg-fb-node').value.trim() || 'xltimers';
+        localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        if (cfg.fbUrl) {
+          pullFromCloud(false);
+          showToast('Настройки облака сохранены');
+        } else {
+          setSyncStatus('', 'Локальный режим (URL не задан)');
+          showToast('Облако отключено');
+        }
+      });
+
+      document.getElementById('btn-fb-pull').addEventListener('click', () => {
+        cfg.fbUrl = document.getElementById('cfg-fb-url').value.trim();
+        cfg.fbNode = document.getElementById('cfg-fb-node').value.trim() || 'xltimers';
+        localStorage.setItem(CFG_KEY, JSON.stringify(cfg));
+        pullFromCloud(true);
+      });
+
+      document.getElementById('btn-export-json').addEventListener('click', () => {
+        const exportObj = {
+          app: 'XLtimers',
+          exportedAt: new Date().toISOString(),
+          items: state.items
+        };
+        const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `xltimers-backup-${toDateInputValue(Date.now())}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+        showToast('JSON файл скачан');
+      });
+
+      function normalizeImportedItems(rawParsed) {
+        const list = Array.isArray(rawParsed) ? rawParsed : (Array.isArray(rawParsed?.items) ? rawParsed.items : null);
+        if (!list) throw new Error('Не найден массив items');
+        const now = Date.now();
+        return list.map((it, idx) => {
+          const isText = it.type === 'text';
+          if (isText) {
+            return {
+              id: it.id || uid(),
+              type: 'text',
+              text: String(it.text || 'Заголовок'),
+              size: it.size === 'note' ? 'note' : 'header',
+              tint: it.tint || 'neutral',
+              x: Number.isFinite(it.x) ? it.x : 60 + (idx % 3) * 260,
+              y: Number.isFinite(it.y) ? it.y : 60 + Math.floor(idx / 3) * 110
+            };
+          }
+          const mode = it.mode === 'date' ? 'date' : 'period';
+          const periodVal = Math.max(1, Number(it.periodVal) || 1);
+          const periodUnit = ['days', 'months', 'years'].includes(it.periodUnit) ? it.periodUnit : 'months';
+          const startMs = Number.isFinite(it.startMs) ? it.startMs : (it.startDate ? parseDateInput(it.startDate, now) : now);
+          const endMs = Number.isFinite(it.endMs)
+            ? it.endMs
+            : (it.endDate ? parseDateInput(it.endDate, now) : computePeriodEnd(startMs, periodVal, periodUnit));
+
+          return {
+            id: it.id || uid(),
+            type: 'timer',
+            title: String(it.title || 'Таймер'),
+            mode,
+            periodVal,
+            periodUnit,
+            repeatRule: it.repeatRule || 'month',
+            startMs,
+            endMs,
+            warnPct: [20, 10, 5, 2].includes(Number(it.warnPct)) ? Number(it.warnPct) : 10,
+            x: Number.isFinite(it.x) ? it.x : 60 + (idx % 3) * 260,
+            y: Number.isFinite(it.y) ? it.y : 60 + Math.floor(idx / 3) * 110
+          };
+        });
+      }
+
+      function applyJsonImport(rawStr, mode) {
+        try {
+          const parsed = JSON.parse(rawStr);
+          const imported = normalizeImportedItems(parsed);
+          if (mode === 'replace') {
+            state.items = imported;
+          } else {
+            const existingIds = new Set(state.items.map(i => i.id));
+            imported.forEach(it => {
+              if (existingIds.has(it.id)) it.id = uid();
+              state.items.push(it);
+            });
+          }
+          saveLocal(true);
+          renderAll();
+          fitAllItems();
+          closeModal('settings-modal');
+          showToast(`Импортировано элементов: ${imported.length}`);
+        } catch (err) {
+          showToast('Ошибка JSON: ' + err.message);
+        }
+      }
+
+      document.getElementById('btn-import-merge').addEventListener('click', () => {
+        const txt = document.getElementById('json-paste-area').value.trim();
+        if (!txt) return showToast('Вставь JSON в поле выше');
+        applyJsonImport(txt, 'merge');
+      });
+
+      document.getElementById('btn-import-replace').addEventListener('click', () => {
+        const txt = document.getElementById('json-paste-area').value.trim();
+        if (!txt) return showToast('Вставь JSON в поле выше');
+        applyJsonImport(txt, 'replace');
+      });
+
+      document.getElementById('input-import-file').addEventListener('change', (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          document.getElementById('json-paste-area').value = reader.result;
+          showToast('Файл прочитан — выбери «Добавить» или «Заменить»');
+        };
+        reader.readAsText(file);
+        e.target.value = '';
+      });
+
+      document.getElementById('btn-download-icon').addEventListener('click', () => {
+        const dataUrl = generateAppIconDataURL();
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'apple-touch-icon.png';
+        a.click();
+        showToast('apple-touch-icon.png скачан');
+      });
+
+      /* -------------------- Boot & Live Refresh -------------------- */
+      setupPWA();
+      loadLocal();
+      applyTransform();
+      renderAll();
+
+      if (cfg.fbUrl) {
+        pullFromCloud(false);
+      }
+
+      // Refresh progress bars every minute & on tab focus
+      setInterval(renderAll, 60000);
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) {
+          renderAll();
+          if (cfg.fbUrl) pullFromCloud(false);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
