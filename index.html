@@ -87,13 +87,19 @@
       position: absolute;
       width: max-content;
       transform: translate3d(0, 0, 0);
+      cursor: pointer;
+      transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease, transform 0.14s ease;
+    }
+
+    .canvas-item.selected {
       cursor: grab;
-      transition: box-shadow 0.18s ease, border-color 0.18s ease, opacity 0.2s ease;
+      z-index: 400;
     }
 
     .canvas-item.dragging {
       cursor: grabbing;
       z-index: 500 !important;
+      transform: scale(1.02);
       transition: none;
     }
 
@@ -101,8 +107,32 @@
       opacity: 0.22;
     }
 
+    .move-badge {
+      position: absolute;
+      top: -9px;
+      right: -9px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #f3f4f6;
+      color: #0d0f12;
+      font-size: 12px;
+      font-weight: 700;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.55);
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .canvas-item.selected .move-badge {
+      display: flex;
+    }
+
     /* Timer Card */
     .timer-card {
+      position: relative;
       width: 236px;
       background: rgba(22, 25, 32, 0.92);
       backdrop-filter: blur(10px);
@@ -111,15 +141,21 @@
       border-radius: 14px;
       padding: 12px 14px 11px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+      transition: border-color 0.16s ease, box-shadow 0.16s ease;
     }
 
     .timer-card:hover {
       border-color: var(--border-strong);
     }
 
-    .timer-card.dragging {
-      box-shadow: 0 16px 38px rgba(0, 0, 0, 0.65);
-      border-color: rgba(255, 255, 255, 0.24);
+    .canvas-item.selected .timer-card {
+      border-color: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.24), 0 14px 34px rgba(0, 0, 0, 0.6);
+    }
+
+    .canvas-item.dragging .timer-card {
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.36), 0 20px 44px rgba(0, 0, 0, 0.72);
+      border-color: #ffffff;
     }
 
     .timer-card.status-overdue {
@@ -235,6 +271,7 @@
 
     /* Text Label Element on Canvas */
     .text-node {
+      position: relative;
       display: block;
       width: max-content;
       max-width: 340px;
@@ -244,11 +281,18 @@
       word-wrap: break-word;
       overflow-wrap: break-word;
       white-space: pre-wrap;
+      transition: border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
     }
 
     .text-node:hover {
       border-color: rgba(255, 255, 255, 0.1);
       background: rgba(255, 255, 255, 0.025);
+    }
+
+    .canvas-item.selected .text-node {
+      border-color: rgba(255, 255, 255, 0.72);
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.22);
     }
 
     .text-node.size-header {
@@ -1183,6 +1227,7 @@
       };
 
       let activeFilter = null; // null | 'green' | 'warn' | 'red'
+      let selectedItemId = null;
       let contextCanvasPos = { x: 0, y: 0 };
       let editingId = null;
       let editingSpawnPos = null;
@@ -1210,6 +1255,13 @@
         toastEl.classList.add('show');
         clearTimeout(showToast._t);
         showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2300);
+      }
+
+      function selectItem(id) {
+        selectedItemId = id;
+        document.querySelectorAll('.canvas-item').forEach(node => {
+          node.classList.toggle('selected', node.dataset.id === id);
+        });
       }
 
       function toDateInputValue(ts) {
@@ -1308,7 +1360,6 @@
           statusKey = 'warn';
         }
 
-        // Starts 100% full; as beacon moves left-to-right (elapsedPct), colored fill shrinks on the right
         let beaconPct, fillLeftPct, fillWidthPct;
         if (remaining <= 0) {
           beaconPct = 100;
@@ -1351,7 +1402,6 @@
         ctx.lineWidth = 4;
         ctx.stroke();
 
-        // Three progress bars (shrinking from left to right)
         const bars = [
           { y: 168, elapsed: 0.22, color: '#22c55e', glow: 'rgba(34,197,94,0.55)' },
           { y: 256, elapsed: 0.72, color: '#eab308', glow: 'rgba(234,179,8,0.55)' },
@@ -1719,6 +1769,7 @@
       }
 
       function fitAllItems() {
+        selectItem(null);
         if (!state.items.length) {
           view = { x: window.innerWidth / 2 - 120, y: window.innerHeight / 2 - 80, scale: 1 };
           applyTransform();
@@ -1764,11 +1815,16 @@
         const now = Date.now();
         let cGreen = 0, cWarn = 0, cRed = 0;
 
+        if (selectedItemId && !state.items.some(i => i.id === selectedItemId)) {
+          selectedItemId = null;
+        }
+
         const frag = document.createDocumentFragment();
 
         state.items.forEach(item => {
           const el = document.createElement('div');
           el.className = 'canvas-item';
+          if (item.id === selectedItemId) el.classList.add('selected');
           el.dataset.id = item.id;
           el.style.left = item.x + 'px';
           el.style.top = item.y + 'px';
@@ -1786,6 +1842,7 @@
             const statusBorderClass = ev.statusKey === 'red' ? 'status-overdue' : (ev.colorClass === 'c-orange' ? 'status-orange' : '');
 
             el.innerHTML = `
+              <div class="move-badge">✥</div>
               <div class="timer-card ${ev.colorClass} ${statusBorderClass}">
                 <div class="timer-title">${escapeHtml(item.title)}</div>
                 <div class="progress-track">
@@ -1802,7 +1859,10 @@
             if (activeFilter) el.classList.add('dimmed');
             const sizeCls = item.size === 'note' ? 'size-note' : 'size-header';
             const tintCls = 'tint-' + (item.tint || 'neutral');
-            el.innerHTML = `<div class="text-node ${sizeCls} ${tintCls}">${escapeHtml(item.text)}</div>`;
+            el.innerHTML = `
+              <div class="move-badge">✥</div>
+              <div class="text-node ${sizeCls} ${tintCls}">${escapeHtml(item.text)}</div>
+            `;
           }
 
           attachItemEvents(el, item);
@@ -1822,6 +1882,7 @@
       let lastTapX = 0;
       let lastTapY = 0;
       let lastTapTargetId = null;
+      let multiTouchUsed = false;
 
       function hideContextMenu() {
         contextMenu.classList.remove('open');
@@ -1838,6 +1899,7 @@
 
       function attachItemEvents(el, item) {
         let dragging = false;
+        let tapDown = false;
         let startClientX = 0;
         let startClientY = 0;
         let origX = 0;
@@ -1846,23 +1908,39 @@
 
         el.addEventListener('pointerdown', (e) => {
           if (e.button !== 0 && e.pointerType === 'mouse') return;
-          e.stopPropagation();
           hideContextMenu();
 
-          dragging = true;
-          moved = false;
           startClientX = e.clientX;
           startClientY = e.clientY;
-          origX = item.x;
-          origY = item.y;
-          el.setPointerCapture(e.pointerId);
+          moved = false;
+
+          // Item is unlocked (selected) -> capture pointer to drag it
+          if (selectedItemId === item.id) {
+            e.stopPropagation();
+            dragging = true;
+            tapDown = false;
+            origX = item.x;
+            origY = item.y;
+            el.setPointerCapture(e.pointerId);
+          } else {
+            // Item is locked -> let viewport pan/pinch freely if user drags, only watch for clean tap
+            dragging = false;
+            tapDown = true;
+          }
         });
 
         el.addEventListener('pointermove', (e) => {
+          if (tapDown) {
+            if (Math.hypot(e.clientX - startClientX, e.clientY - startClientY) > 6) {
+              tapDown = false;
+            }
+            return;
+          }
+
           if (!dragging) return;
           const dx = e.clientX - startClientX;
           const dy = e.clientY - startClientY;
-          if (!moved && Math.hypot(dx, dy) > 5) {
+          if (!moved && Math.hypot(dx, dy) > 4) {
             moved = true;
             isDraggingItem = true;
             el.classList.add('dragging');
@@ -1876,37 +1954,69 @@
         });
 
         el.addEventListener('pointerup', (e) => {
-          if (!dragging) return;
-          dragging = false;
-          isDraggingItem = false;
-          el.classList.remove('dragging');
-          try { el.releasePointerCapture(e.pointerId); } catch (_) {}
+          if (dragging) {
+            dragging = false;
+            isDraggingItem = false;
+            el.classList.remove('dragging');
+            try { el.releasePointerCapture(e.pointerId); } catch (_) {}
 
-          if (moved) {
-            saveLocal(true);
+            if (moved) {
+              saveLocal(true);
+              if (pendingRemoteRender) {
+                pendingRemoteRender = false;
+                renderAll();
+              }
+              return;
+            }
+
             if (pendingRemoteRender) {
               pendingRemoteRender = false;
               renderAll();
             }
+
+            const now = Date.now();
+            if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
+              lastTapTime = 0;
+              lastTapTargetId = null;
+              selectItem(null);
+              openEditItem(item);
+            } else {
+              lastTapTime = now;
+              lastTapX = e.clientX;
+              lastTapY = e.clientY;
+              lastTapTargetId = item.id;
+            }
             return;
           }
 
-          if (pendingRemoteRender) {
-            pendingRemoteRender = false;
-            renderAll();
+          if (tapDown) {
+            tapDown = false;
+            if (multiTouchUsed) return;
+            const dist = Math.hypot(e.clientX - startClientX, e.clientY - startClientY);
+            if (dist <= 6) {
+              e.stopPropagation();
+              const now = Date.now();
+              if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
+                lastTapTime = 0;
+                lastTapTargetId = null;
+                selectItem(null);
+                openEditItem(item);
+              } else {
+                lastTapTime = now;
+                lastTapX = e.clientX;
+                lastTapY = e.clientY;
+                lastTapTargetId = item.id;
+                selectItem(item.id);
+              }
+            }
           }
+        });
 
-          const now = Date.now();
-          if (lastTapTargetId === item.id && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
-            lastTapTime = 0;
-            lastTapTargetId = null;
-            openEditItem(item);
-          } else {
-            lastTapTime = now;
-            lastTapX = e.clientX;
-            lastTapY = e.clientY;
-            lastTapTargetId = item.id;
-          }
+        el.addEventListener('pointercancel', () => {
+          dragging = false;
+          tapDown = false;
+          isDraggingItem = false;
+          el.classList.remove('dragging');
         });
       }
 
@@ -1921,11 +2031,11 @@
       let lastPinchDist = 0;
 
       viewport.addEventListener('pointerdown', (e) => {
-        if (e.target !== viewport && e.target !== world) return;
         hideContextMenu();
         activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
         if (activePointers.size === 1) {
+          multiTouchUsed = false;
           isPanning = true;
           panMoved = false;
           panStartX = e.clientX;
@@ -1933,7 +2043,8 @@
           panOrigViewX = view.x;
           panOrigViewY = view.y;
           viewport.classList.add('grabbing');
-        } else if (activePointers.size === 2) {
+        } else if (activePointers.size >= 2) {
+          multiTouchUsed = true;
           isPanning = false;
           const pts = Array.from(activePointers.values());
           lastPinchDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
@@ -1961,7 +2072,7 @@
         if (isPanning && activePointers.size === 1) {
           const dx = e.clientX - panStartX;
           const dy = e.clientY - panStartY;
-          if (Math.hypot(dx, dy) > 4) panMoved = true;
+          if (Math.hypot(dx, dy) > 5) panMoved = true;
           view.x = panOrigViewX + dx;
           view.y = panOrigViewY + dy;
           applyTransform();
@@ -1977,20 +2088,31 @@
           lastPinchDist = 0;
         }
 
-        if (isPanning && activePointers.size === 0) {
+        if (activePointers.size === 0) {
+          const wasPanning = isPanning;
+          const didPanMove = panMoved;
+          const wasMulti = multiTouchUsed;
           isPanning = false;
-          if (panMoved) {
-            saveView();
-          } else {
-            const now = Date.now();
-            if (lastTapTargetId === null && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
-              lastTapTime = 0;
-              showContextMenu(e.clientX, e.clientY);
-            } else {
-              lastTapTime = now;
-              lastTapX = e.clientX;
-              lastTapY = e.clientY;
-              lastTapTargetId = null;
+          multiTouchUsed = false;
+
+          if (wasPanning) {
+            if (didPanMove) {
+              saveView();
+            } else if (!wasMulti) {
+              // Single tap on empty canvas -> lock/deselect active block
+              if (selectedItemId) {
+                selectItem(null);
+              }
+              const now = Date.now();
+              if (lastTapTargetId === null && (now - lastTapTime) < 340 && Math.hypot(e.clientX - lastTapX, e.clientY - lastTapY) < 24) {
+                lastTapTime = 0;
+                showContextMenu(e.clientX, e.clientY);
+              } else {
+                lastTapTime = now;
+                lastTapX = e.clientX;
+                lastTapY = e.clientY;
+                lastTapTargetId = null;
+              }
             }
           }
         }
@@ -2045,6 +2167,7 @@
       });
 
       document.getElementById('btn-quick-add').addEventListener('click', () => {
+        selectItem(null);
         const center = screenToCanvas(window.innerWidth / 2 - 118, window.innerHeight / 2 - 40);
         openNewTimerModal(center);
       });
@@ -2530,6 +2653,7 @@
               state.items.push(it);
             });
           }
+          selectItem(null);
           saveLocal(true);
           renderAll();
           fitAllItems();
@@ -2584,7 +2708,6 @@
         startLiveSync();
       }
 
-      // Refresh progress bars every minute + safety sync check when visible
       setInterval(() => {
         renderAll();
         if (cfg.fbUrl && !document.hidden && !isDraggingItem) {
